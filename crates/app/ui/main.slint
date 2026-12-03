@@ -66,6 +66,14 @@ export component MainWindow inherits Window {
     in-out property <bool> constant-bitrate: false;
     in-out property <bool> auto-minimize: true;
     in-out property <bool> capture-cursor: true;
+    in-out property <bool> signature-enabled: false;
+    in-out property <string> signature-text;
+    in-out property <int> signature-position: 3;
+    in-out property <int> signature-size: 26;
+    in-out property <int> signature-color: 0;
+    in-out property <bool> signature-background: true;
+    in property <string> signature-error;
+
     in-out property <bool> quality-mode: false;
     in-out property <int> quality-level: 20;
     in property <string> shortcut-status: "Shortcut unavailable";
@@ -409,6 +417,13 @@ export component MainWindow inherits Window {
                                 countdown-seconds <=> root.countdown-seconds; auto-minimize <=> root.auto-minimize;
                                 after-save <=> root.after-save; auto-stop-minutes <=> root.auto-stop-minutes;
                                 file-name-pattern <=> root.file-name-pattern; process-priority <=> root.process-priority;
+                                signature-enabled <=> root.signature-enabled;
+                                signature-text <=> root.signature-text;
+                                signature-position <=> root.signature-position;
+                                signature-size <=> root.signature-size;
+                                signature-color <=> root.signature-color;
+                                signature-background <=> root.signature-background;
+                                signature-error: root.signature-error;
                                 source-name: root.source-name; next-file: root.destination-label;
                                 settings-changed => { root.settings-changed(); }
                                 choose-folder => { root.choose-destination(); }

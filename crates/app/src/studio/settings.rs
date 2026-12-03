@@ -66,6 +66,13 @@ pub(super) fn install(ui: &MainWindow, state: &Shared) -> Rc<Timer> {
                 state.microphone_device = Some(device.id.clone());
             }
             state.preview_channel.set_cursor(ui.get_capture_cursor());
+            ui.set_signature_error(
+                crate::signature::config(&ui)
+                    .validate()
+                    .err()
+                    .unwrap_or_default()
+                    .into(),
+            );
             fastrecorder_platform::set_process_priority(ui.get_process_priority());
             update_encoding_labels(&ui, &state);
             if !state.custom_destination {

@@ -51,6 +51,7 @@ pub struct PreviewChannel {
     latest: Arc<Mutex<Option<std::result::Result<PreviewFrame, String>>>>,
     pub(crate) enabled: Arc<AtomicBool>,
     cursor: Arc<AtomicBool>,
+    text_overlay: Arc<Mutex<fastrecorder_core::TextOverlay>>,
 }
 impl Default for PreviewChannel {
     fn default() -> Self {
@@ -58,6 +59,7 @@ impl Default for PreviewChannel {
             latest: Arc::new(Mutex::new(None)),
             enabled: Arc::new(AtomicBool::new(true)),
             cursor: Arc::new(AtomicBool::new(true)),
+            text_overlay: Arc::new(Mutex::new(fastrecorder_core::TextOverlay::default())),
         }
     }
 }
@@ -70,6 +72,19 @@ impl PreviewChannel {
     }
     pub fn set_cursor(&self, enabled: bool) {
         self.cursor.store(enabled, Ordering::Release);
+    }
+    pub fn set_text_overlay(&self, config: fastrecorder_core::TextOverlay) {
+        if let Ok(mut value) = self.text_overlay.lock() {
+            if *value != config {
+                *value = config;
+            }
+        }
+    }
+    fn text_overlay(&self) -> fastrecorder_core::TextOverlay {
+        self.text_overlay
+            .lock()
+            .map(|value| value.clone())
+            .unwrap_or_default()
     }
     fn publish(&self, frame: std::result::Result<PreviewFrame, String>) {
         if let Ok(mut latest) = self.latest.lock() {
@@ -215,6 +230,10 @@ fn run(
     capture.session.StartCapture().map_err(|e| e.to_string())?;
     let mut renderer = PreviewRenderer::default();
     let mut converter = None;
+    let mut signature = None;
+    let mut signature_output = None;
+    let mut clean_frame: Option<ID3D11Texture2D> = None;
+    let mut overlay_config = fastrecorder_core::TextOverlay::default();
     let mut color_check = Instant::now();
     let mut size = source.item.Size().map_err(|e| e.to_string())?;
     let mut due = Instant::now();
@@ -242,10 +261,53 @@ fn run(
         if Instant::now() < due {
             continue;
         }
+        let requested_overlay = channel.text_overlay();
+        let overlay_changed = requested_overlay != overlay_config;
+        if overlay_changed {
+            overlay_config = requested_overlay;
+            signature = None;
+        }
+        let overlay_active = overlay_config.enabled && overlay_config.validate().is_ok();
         let frame = latest
             .lock()
             .map_err(|_| "Preview synchronization failed.".to_string())?
             .take(); // Release the slot before GPU work or pool recreation.
+        if frame.is_none() && overlay_changed {
+            if let Some(base) = &clean_frame {
+                let image = signature_frame(
+                    &device,
+                    &context,
+                    base,
+                    &overlay_config,
+                    &mut signature,
+                    &mut signature_output,
+                    size.Width as u32,
+                    size.Height as u32,
+                )?;
+                renderer.update(
+                    &device,
+                    &context,
+                    &image,
+                    size.Width as u32,
+                    size.Height as u32,
+                    channel,
+                );
+                unsafe { context.Flush() };
+            } else if overlay_active {
+                // Request a fresh snapshot when enabling on a static SDR source.
+                capture
+                    .pool
+                    .Recreate(&winrt, format, 2, size)
+                    .map_err(|e| e.to_string())?;
+            }
+            if !overlay_active {
+                clean_frame = None;
+                signature_output = None;
+                if !color.hdr {
+                    converter = None;
+                }
+            }
+        }
         if let Some(frame) = frame {
             let content = frame.ContentSize().map_err(|e| e.to_string())?;
             if content.Width <= 0 || content.Height <= 0 {
@@ -264,6 +326,9 @@ fn run(
                     .map_err(|e| e.to_string())?;
                 size = content;
                 converter = None;
+                signature = None;
+                signature_output = None;
+                clean_frame = None;
                 continue;
             }
             let surface: IDirect3DDxgiInterfaceAccess = frame
@@ -281,7 +346,8 @@ fn run(
             }
             // SDR frames are already 8-bit BGRA: the video processor reads the
             // capture texture itself. HDR frames are tone-mapped first.
-            let source_texture = if desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT {
+            let source_texture = if desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT || overlay_active
+            {
                 if converter.is_none() {
                     converter = Some(
                         crate::capture::ColorConverter::new(
@@ -304,6 +370,19 @@ fn run(
             } else {
                 input.clone()
             };
+            // Keep an owned clean frame only while a signature is active. Never
+            // retain or modify WGC's borrowed SDR texture, or stamp old text twice.
+            clean_frame = overlay_active.then(|| source_texture.clone());
+            let source_texture = signature_frame(
+                &device,
+                &context,
+                &source_texture,
+                &overlay_config,
+                &mut signature,
+                &mut signature_output,
+                content.Width as u32,
+                content.Height as u32,
+            )?;
             renderer.update(
                 &device,
                 &context,
@@ -314,6 +393,12 @@ fn run(
             );
             // Submit the read before the frame returns to the capture pool.
             unsafe { context.Flush() };
+            if !overlay_active {
+                signature_output = None;
+                if !color.hdr {
+                    converter = None;
+                }
+            }
             seen_frame = true;
             due = Instant::now() + renderer.interval();
         }
@@ -322,6 +407,50 @@ fn run(
         return Err("The preview source closed. Choose another source.".into());
     }
     Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn signature_frame(
+    device: &ID3D11Device,
+    context: &ID3D11DeviceContext,
+    base: &ID3D11Texture2D,
+    config: &fastrecorder_core::TextOverlay,
+    signature: &mut Option<crate::capture::Signature>,
+    output: &mut Option<ID3D11Texture2D>,
+    width: u32,
+    height: u32,
+) -> std::result::Result<ID3D11Texture2D, String> {
+    if !config.enabled || config.validate().is_err() {
+        return Ok(base.clone());
+    }
+    if signature.is_none() {
+        *signature = Some(
+            crate::capture::Signature::new(device, config, width, height)
+                .map_err(|e| format!("Signature preview failed: {e}"))?,
+        );
+    }
+    if output.is_none() {
+        *output = Some(
+            texture(
+                device,
+                width,
+                height,
+                DXGI_FORMAT_B8G8R8A8_UNORM,
+                D3D11_USAGE_DEFAULT,
+                D3D11_BIND_RENDER_TARGET.0 as u32,
+                0,
+            )
+            .map_err(|e| e.to_string())?,
+        );
+    }
+    let output = output.as_ref().unwrap();
+    unsafe { context.CopyResource(output, base) };
+    signature
+        .as_ref()
+        .unwrap()
+        .draw(device, context, output)
+        .map_err(|e| e.to_string())?;
+    Ok(output.clone())
 }
 
 /// CPU fallback: a small image read back to memory at about 12 fps.

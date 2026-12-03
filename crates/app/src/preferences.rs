@@ -18,6 +18,13 @@ pub struct Preferences {
     constant_bitrate: bool,
     auto_minimize: bool,
     capture_cursor: bool,
+    signature_enabled: bool,
+    signature_text: String,
+    signature_position: i32,
+    signature_size: i32,
+    signature_color: i32,
+    signature_background: bool,
+
     quality_mode: bool,
     quality_level: i32,
     desktop_audio: bool,
@@ -48,6 +55,43 @@ pub struct Preferences {
     file_name_pattern: String,
     process_priority: i32,
 }
+
+#[cfg(test)]
+mod signature_tests {
+    use super::*;
+
+    #[test]
+    fn old_preferences_leave_signature_disabled() {
+        let prefs: Preferences =
+            serde_json::from_str(r#"{"version":1,"capture_cursor":false}"#).unwrap();
+        assert!(!prefs.signature_enabled);
+        assert!(prefs.signature_text.is_empty());
+        assert_eq!(prefs.signature_position, 3);
+        assert_eq!(prefs.signature_size, 26);
+        assert!(prefs.signature_background);
+    }
+
+    #[test]
+    fn signature_round_trip_preserves_unicode_and_line_breaks() {
+        let prefs = Preferences {
+            signature_enabled: true,
+            signature_text: "Автор & команда\nexample.org/контакты".into(),
+            signature_position: 0,
+            signature_size: 36,
+            signature_color: 2,
+            signature_background: false,
+            ..Default::default()
+        };
+        let decoded: Preferences =
+            serde_json::from_slice(&serde_json::to_vec(&prefs).unwrap()).unwrap();
+        assert_eq!(decoded.signature_text, prefs.signature_text);
+        assert!(decoded.signature_enabled);
+        assert_eq!(decoded.signature_position, 0);
+        assert_eq!(decoded.signature_size, 36);
+        assert_eq!(decoded.signature_color, 2);
+        assert!(!decoded.signature_background);
+    }
+}
 impl Default for Preferences {
     fn default() -> Self {
         Self {
@@ -63,6 +107,13 @@ impl Default for Preferences {
             constant_bitrate: false,
             auto_minimize: true,
             capture_cursor: true,
+            signature_enabled: false,
+            signature_text: String::new(),
+            signature_position: 3,
+            signature_size: 26,
+            signature_color: 0,
+            signature_background: true,
+
             quality_mode: false,
             quality_level: 20,
             desktop_audio: true,
@@ -159,6 +210,23 @@ impl Preferences {
         ui.set_constant_bitrate(self.constant_bitrate);
         ui.set_auto_minimize(self.auto_minimize);
         ui.set_capture_cursor(self.capture_cursor);
+        ui.set_signature_enabled(self.signature_enabled);
+        ui.set_signature_text(self.signature_text.clone().into());
+        ui.set_signature_position(self.signature_position.clamp(0, 3));
+        ui.set_signature_size(if [18, 26, 36].contains(&self.signature_size) {
+            self.signature_size
+        } else {
+            26
+        });
+        ui.set_signature_color(self.signature_color.clamp(0, 2));
+        ui.set_signature_background(self.signature_background);
+        ui.set_signature_error(
+            crate::signature::config(ui)
+                .validate()
+                .err()
+                .unwrap_or_default()
+                .into(),
+        );
         ui.set_quality_mode(self.quality_mode);
         ui.set_quality_level(self.quality_level.clamp(1, 51));
         ui.set_desktop_audio(self.desktop_audio);
@@ -190,6 +258,13 @@ impl Preferences {
             constant_bitrate: ui.get_constant_bitrate(),
             auto_minimize: ui.get_auto_minimize(),
             capture_cursor: ui.get_capture_cursor(),
+            signature_enabled: ui.get_signature_enabled(),
+            signature_text: ui.get_signature_text().to_string(),
+            signature_position: ui.get_signature_position(),
+            signature_size: ui.get_signature_size(),
+            signature_color: ui.get_signature_color(),
+            signature_background: ui.get_signature_background(),
+
             quality_mode: ui.get_quality_mode(),
             quality_level: ui.get_quality_level(),
             desktop_audio: ui.get_desktop_audio(),

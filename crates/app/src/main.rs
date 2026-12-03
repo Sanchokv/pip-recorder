@@ -14,6 +14,8 @@ mod logging;
 #[cfg(target_os = "windows")]
 mod preferences;
 #[cfg(target_os = "windows")]
+mod signature;
+#[cfg(target_os = "windows")]
 mod studio;
 #[cfg(target_os = "windows")]
 mod tray;

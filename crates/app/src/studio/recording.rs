@@ -109,6 +109,7 @@ pub(super) fn install(ui: &MainWindow, state: &Shared, tray: &TrayHandle) -> Rc<
             keyframe_seconds: ui.get_keyframe_seconds() as u32,
             constant_bitrate: ui.get_constant_bitrate(),
             capture_cursor: ui.get_capture_cursor(),
+            text_overlay: crate::signature::config(&ui),
             quality_qp: (ui.get_quality_mode() && ui.get_nvenc_controls())
                 .then_some(ui.get_quality_level() as u32),
             prefer_h264: ui.get_prefer_h264(),

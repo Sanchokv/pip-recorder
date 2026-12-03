@@ -66,6 +66,11 @@ pub fn snapshot(ui: MainWindow, path: &Path, view: &str) -> Result<(), Box<dyn s
             settings(0, true);
         }
         "recording-settings" => settings(2, true),
+        "signature-settings" => {
+            ui.set_signature_enabled(true);
+            ui.set_signature_text("Автор · example.org\n@your_handle".into());
+            settings(2, false);
+        }
         "appearance" => settings(4, false),
         "countdown" => {
             ui.set_countdown_seconds(3);

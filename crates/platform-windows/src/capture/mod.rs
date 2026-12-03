@@ -1,5 +1,7 @@
 //! Windows Graphics Capture sources, sessions and frame lifetimes.
 mod color;
+mod text;
+pub(crate) use text::Signature;
 mod sources;
 
 pub(crate) use color::{CaptureTarget, ColorConverter, DisplayColor};

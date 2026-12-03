@@ -20,12 +20,14 @@ fn compile_color_shaders() {
         core::{PCSTR, s},
     };
     println!("cargo:rerun-if-changed=src/capture/color.hlsl");
-    let source = std::fs::read("src/capture/color.hlsl").expect("Read capture color shader");
+    println!("cargo:rerun-if-changed=src/capture/text.hlsl");
     let directory = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-    for (entry, target, filename) in [
-        (s!("vertex"), s!("vs_5_0"), "color-vertex.cso"),
-        (s!("pixel"), s!("ps_5_0"), "color-pixel.cso"),
+    for (file, entry, target, filename) in [
+        ("color.hlsl", s!("vertex"), s!("vs_5_0"), "color-vertex.cso"),
+        ("color.hlsl", s!("pixel"), s!("ps_5_0"), "color-pixel.cso"),
+        ("text.hlsl", s!("pixel"), s!("ps_5_0"), "text-pixel.cso"),
     ] {
+        let source = std::fs::read(format!("src/capture/{file}")).expect("Read capture shader");
         let (mut blob, mut errors) = (None, None);
         unsafe {
             if let Err(error) = D3DCompile(

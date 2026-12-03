@@ -67,6 +67,7 @@ pub(super) fn install(ui: &MainWindow, state: &Shared) -> Timer {
 
 fn show_latest(ui: &MainWindow, state: &Shared, visible: bool) {
     let channel = state.locked().preview_channel.clone();
+    channel.set_text_overlay(crate::signature::config(ui));
     channel.set_enabled(visible);
     if !visible {
         return;
