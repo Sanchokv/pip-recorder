@@ -21,6 +21,7 @@ pub(super) struct Converter {
     processor: ID3D11VideoProcessor,
     pub(super) input: ID3D11Texture2D,
     color: crate::capture::ColorConverter,
+    signature: Option<crate::capture::Signature>,
     input_view: ID3D11VideoProcessorInputView,
     staging: Option<ID3D11Texture2D>,
     width: u32,
@@ -34,13 +35,13 @@ impl Converter {
         ih: u32,
         ow: u32,
         oh: u32,
-        fps: u32,
+        config: &fastrecorder_core::RecordingConfig,
     ) -> WinResult<Self> {
         unsafe {
             let video_device: ID3D11VideoDevice = device.cast()?;
             let video_context: ID3D11VideoContext = context.cast()?;
             let rate = DXGI_RATIONAL {
-                Numerator: fps,
+                Numerator: config.fps,
                 Denominator: 1,
             };
             let desc = D3D11_VIDEO_PROCESSOR_CONTENT_DESC {
@@ -57,6 +58,16 @@ impl Converter {
             let processor = video_device.CreateVideoProcessor(&enumerator, 0)?;
             let color = crate::capture::ColorConverter::new(device, context, iw, ih)?;
             let input = color.output.clone();
+            let signature = if config.text_overlay.enabled {
+                Some(crate::capture::Signature::new(
+                    device,
+                    &config.text_overlay,
+                    iw,
+                    ih,
+                )?)
+            } else {
+                None
+            };
             let mut input_view = None;
             let desc = D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC {
                 ViewDimension: D3D11_VPIV_DIMENSION_TEXTURE2D,
@@ -118,6 +129,7 @@ impl Converter {
                 processor,
                 input,
                 color,
+                signature,
                 input_view: input_view.unwrap(),
                 staging: None,
                 width: ow,
@@ -132,7 +144,13 @@ impl Converter {
     ) -> WinResult<bool> {
         let surface = frame.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?;
         let texture: ID3D11Texture2D = unsafe { surface.GetInterface()? };
-        self.color.copy(&texture, color)
+        if !self.color.copy(&texture, color)? {
+            return Ok(false);
+        }
+        if let Some(signature) = &self.signature {
+            signature.draw(&self.device, &self.context, &self.input)?;
+        }
+        Ok(true)
     }
     pub(super) fn convert(&self, sample: &IMFSample) -> WinResult<()> {
         unsafe {

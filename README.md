@@ -63,6 +63,7 @@ Extract the Windows x64 ZIP, then open `fastrecorder.exe`. No account, subscript
 - Pick Recommended, High, Low or Custom bitrate, plus advanced quality controls.
 - Record at 24, 25, 30, 50 or 60 fps, at the screen's size or scaled down to 2160p, 1440p, 1080p or 720p.
 - Include or exclude the mouse cursor, start with a 3, 5 or 10 second countdown, and stop automatically after a set time.
+- In this fork: optional author text over the captured picture, with Cyrillic support, corner placement, size, color and contrast panel. See [Author signature](docs/TEXT_OVERLAY.md).
 - Choose a save folder, and have Pip show or play each recording when it's saved.
 - Use a light or dark theme, or follow Windows.
 - Start and stop with configurable global keyboard shortcuts, or stop through the Windows tray.

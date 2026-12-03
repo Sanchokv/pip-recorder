@@ -6,7 +6,9 @@ mod codec;
 mod config;
 mod filename;
 mod session;
+mod text_overlay;
 mod timing;
+pub use text_overlay::TextOverlay;
 
 pub use bitrate::recommended_bitrate_mbps;
 pub use codec::{Codec, EncoderPreference};

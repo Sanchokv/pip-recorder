@@ -16,6 +16,7 @@ pub struct RecordingConfig {
     pub keyframe_seconds: u32,
     pub constant_bitrate: bool,
     pub capture_cursor: bool,
+    pub text_overlay: crate::TextOverlay,
     pub quality_qp: Option<u32>,
     /// With `EncoderPreference::Auto`, only use H.264 so the file plays everywhere.
     pub prefer_h264: bool,
@@ -126,6 +127,7 @@ impl RecordingConfig {
         .clamp(1, 100)
     }
     pub fn validate(&self) -> Result<(), String> {
+        self.text_overlay.validate()?;
         if self.audio.desktop_volume > 200 || self.audio.microphone_volume > 200 {
             return Err("Audio volume must be between 0 and 200%.".into());
         }
@@ -192,6 +194,7 @@ mod tests {
             keyframe_seconds: 2,
             constant_bitrate: false,
             capture_cursor: true,
+            text_overlay: crate::TextOverlay::default(),
             quality_qp: None,
             prefer_h264: false,
             tuning: EncoderTuning::default(),
@@ -210,6 +213,7 @@ mod tests {
             keyframe_seconds: 2,
             constant_bitrate: false,
             capture_cursor: true,
+            text_overlay: crate::TextOverlay::default(),
             quality_qp: None,
             prefer_h264: false,
             tuning: EncoderTuning::default(),

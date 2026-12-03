@@ -221,7 +221,7 @@ fn record_inner(
         source.height,
         width,
         height,
-        config.fps,
+        config,
     )
     .map_err(|e| format!("GPU color conversion is unavailable: {e}"))?;
     let latest = Arc::new(std::sync::Mutex::new(None::<CapturedFrame>));
@@ -372,7 +372,7 @@ fn record_inner(
                             content.Height as u32,
                             width,
                             height,
-                            config.fps,
+                            config,
                         )
                         .map_err(|e| e.to_string())?;
                         frame_valid = false;

@@ -1,4 +1,4 @@
-import { ComboBox, LineEdit } from "std-widgets.slint";
+import { ComboBox, LineEdit, TextEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { ActionButton } from "../components/action-button.slint";
 import { Divider, Hint } from "../components/labels.slint";
@@ -18,6 +18,13 @@ export component RecordingPage inherits VerticalLayout {
     in-out property <int> auto-stop-minutes;
     in-out property <string> file-name-pattern;
     in-out property <int> process-priority;
+    in-out property <bool> signature-enabled: false;
+    in-out property <string> signature-text;
+    in-out property <int> signature-position: 3;
+    in-out property <int> signature-size: 26;
+    in-out property <int> signature-color: 0;
+    in-out property <bool> signature-background: true;
+    in property <string> signature-error;
     in property <string> source-name;
     in property <string> next-file;
     callback settings-changed();
@@ -47,6 +54,32 @@ export component RecordingPage inherits VerticalLayout {
         SettingRow { title: "After saving"; description: "What Pip does when your video is ready.";
             Segmented { options: ["Nothing", "Show file", "Play it"]; current: root.after-save; enabled: !root.busy;
                 selected(index) => { root.after-save = index; root.settings-changed(); } }
+        }
+    }
+    Divider { }
+    SettingGroup { title: "Author signature";
+        SettingRow { title: "Show a text signature"; description: "Add your website, social handle or contact details to the video.";
+            Switch { text: ""; checked <=> root.signature-enabled; enabled: !root.busy; toggled => { root.settings-changed(); } }
+        }
+        if root.signature-enabled: VerticalLayout { spacing: 14px;
+            TextEdit { text <=> root.signature-text; placeholder-text: "Your name · example.org\n@your_handle"; enabled: !root.busy; preferred-height: 86px; wrap: word-wrap;
+                edited => { root.settings-changed(); }
+            }
+            Hint { text: root.signature-error != "" ? root.signature-error : "Up to three lines and 300 characters. Long text wraps and may be shortened; check the preview. Addresses appear as text, not clickable links."; }
+            SettingRow { title: "Position"; description: "Keep the signature in a corner of the captured picture.";
+                ComboBox { model: ["Top left", "Top right", "Bottom left", "Bottom right"]; current-index <=> root.signature-position; enabled: !root.busy; selected => { root.settings-changed(); } }
+            }
+            SettingRow { title: "Text size"; description: "Scales with the captured picture.";
+                ComboBox { model: ["Small", "Medium", "Large"]; current-index: root.signature-size == 18 ? 0 : root.signature-size == 36 ? 2 : 1; enabled: !root.busy;
+                    selected => { root.signature-size = [18, 26, 36][self.current-index]; root.settings-changed(); } }
+            }
+            SettingRow { title: "Text color";
+                ComboBox { model: ["White", "Black", "Yellow"]; current-index <=> root.signature-color; enabled: !root.busy; selected => { root.settings-changed(); } }
+            }
+            SettingRow { title: "Readable background"; description: "A translucent panel behind the text.";
+                Switch { text: ""; checked <=> root.signature-background; enabled: !root.busy; toggled => { root.settings-changed(); } }
+            }
+            Hint { text: "Visible in preview and embedded in the saved video. Remembered text is stored locally with your settings. Review your contact details before sharing recordings."; }
         }
     }
     Divider { }
